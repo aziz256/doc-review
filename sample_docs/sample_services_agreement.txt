@@ -1,0 +1,70 @@
+MASTER SERVICES AGREEMENT
+
+This Master Services Agreement (the "Agreement") is entered into as of
+March 1, 2026 (the "Effective Date") by and between:
+
+  Northwind Analytics Ltd., a company incorporated in England and Wales
+  with registered number 09876543 ("Provider"); and
+
+  Meridian Capital Partners LLC, a Delaware limited liability company
+  ("Client").
+
+1. SERVICES
+1.1 Provider shall deliver the data analytics services described in each
+    Statement of Work ("SOW") executed under this Agreement.
+1.2 Provider may subcontract any portion of the Services without notice to
+    or consent from Client.
+
+2. FEES AND PAYMENT
+2.1 Client shall pay Provider a fixed monthly fee of USD 42,500, invoiced
+    monthly in advance.
+2.2 Invoices are payable within 15 days. Late amounts accrue interest at
+    2.5% per month.
+2.3 The total annual contract value is USD 480,000.
+2.4 Fees increase automatically by 8% on each anniversary of the Effective
+    Date.
+
+3. TERM AND TERMINATION
+3.1 The initial term is thirty-six (36) months from the Effective Date
+    (the "Initial Term").
+3.2 The Agreement automatically renews for successive 24-month periods
+    unless either party gives written notice at least 180 days before the
+    end of the then-current term.
+3.3 Client may terminate for convenience only after the Initial Term and
+    upon payment of a termination fee equal to 50% of the fees remaining
+    in the then-current term.
+3.4 Provider may terminate for convenience at any time on 30 days' notice.
+
+4. LIABILITY
+4.1 Provider's aggregate liability under this Agreement shall not exceed
+    the fees paid by Client in the one (1) month preceding the claim.
+4.2 Client's liability is uncapped.
+4.3 Neither party is liable for indirect or consequential damages, except
+    that this exclusion does not apply to Client's payment obligations.
+
+5. INTELLECTUAL PROPERTY
+5.1 All deliverables, including work product created specifically for
+    Client, remain the exclusive property of Provider. Client receives a
+    revocable, non-transferable licence to use deliverables during the
+    term only.
+
+6. CONFIDENTIALITY
+6.1 Each party shall protect the other's Confidential Information using
+    at least reasonable care. Provider's confidentiality obligations
+    expire 12 months after disclosure; Client's obligations are perpetual.
+
+7. DATA PROTECTION
+7.1 Provider may transfer Client data to any jurisdiction it deems
+    appropriate for the performance of the Services.
+
+8. GOVERNING LAW
+8.1 This Agreement is governed by the laws of England and Wales, and the
+    parties submit to the exclusive jurisdiction of the courts of London.
+
+9. MISCELLANEOUS
+9.1 Client may not assign this Agreement without Provider's prior written
+    consent. Provider may assign freely.
+9.2 The Initial Term of this Agreement is twenty-four (24) months as set
+    out in Section 3.1.
+
+Signed for and on behalf of the parties as of the Effective Date.
