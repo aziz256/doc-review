@@ -1,27 +1,21 @@
-"""Document loading and chunking."""
+"""Document loading (PDF, DOCX, TXT/MD)."""
 
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass, field
-
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from dataclasses import dataclass
 
 # Claude has a 1M-token context window; this cap keeps a single analysis call
 # comfortably inside it while leaving room for instructions and output.
 MAX_ANALYSIS_CHARS = 700_000
 
-CHUNK_SIZE = 4_000
-CHUNK_OVERLAP = 400
-
 
 @dataclass
 class ReviewDocument:
-    """A parsed document plus its retrieval chunks."""
+    """A parsed document."""
 
     name: str
     text: str
-    chunks: list[str] = field(default_factory=list)
     truncated: bool = False
 
     @property
@@ -29,7 +23,7 @@ class ReviewDocument:
         return len(self.text)
 
     def analysis_text(self) -> str:
-        """Text passed to single-shot analysis prompts (may be capped)."""
+        """Text passed to the analysis prompt (may be capped)."""
         return self.text[:MAX_ANALYSIS_CHARS]
 
 
@@ -70,13 +64,6 @@ def load_document(name: str, data: bytes) -> ReviewDocument:
         text = _read_text(data)
 
     text = text.strip()
-    truncated = len(text) > MAX_ANALYSIS_CHARS
-
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=CHUNK_SIZE,
-        chunk_overlap=CHUNK_OVERLAP,
-        separators=["\n\n", "\n", ". ", " ", ""],
+    return ReviewDocument(
+        name=name, text=text, truncated=len(text) > MAX_ANALYSIS_CHARS
     )
-    chunks = splitter.split_text(text) if text else []
-
-    return ReviewDocument(name=name, text=text, chunks=chunks, truncated=truncated)

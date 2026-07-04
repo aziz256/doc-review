@@ -7,15 +7,20 @@ from __future__ import annotations
 
 import os
 
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 
-DEFAULT_MODEL = "claude-opus-4-8"
+load_dotenv()
 
 AVAILABLE_MODELS = [
     "claude-opus-4-8",
     "claude-sonnet-5",
     "claude-haiku-4-5",
 ]
+
+DEFAULT_MODEL = os.environ.get("AGENT_MODEL", "claude-opus-4-8")
+if DEFAULT_MODEL not in AVAILABLE_MODELS:
+    AVAILABLE_MODELS.insert(0, DEFAULT_MODEL)
 
 SYSTEM_PROMPT = (
     "You are an expert document review analyst working inside a due-diligence "
