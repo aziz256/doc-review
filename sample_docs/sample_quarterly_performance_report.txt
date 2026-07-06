@@ -1,0 +1,107 @@
+QUARTERLY FINANCIAL PERFORMANCE - MIBS - Q4-2025
+
+Classification: C1 - Restricted
+Report: CRM Report MIBS Q4-2025 (full), dated 2026-02-12, with business comments
+
+
+1. QUARTERLY FINANCIAL PERFORMANCE SUMMARY (EUR m)
+
+
+Line item              | Q4-25   | Q4-24   | Gap Q4-25 vs Q4-24 (EUR m / %) | Q4-25 Budget | Gap Q4-25 vs Budget (EUR m / %) | Q3-25   | Gap Q4-25 vs Q3-25 (EUR m / %)
+-----------------------|---------|---------|--------------------------------|--------------|---------------------------------|---------|--------------------------------
+NBI                    | 1,966   | 2,069   | +127 / +6.9%                   | 2,044        | -66 / -3.2%                     | 1,988   | -24 / -1.2%
+OPEX                   | (1,085) | (1,240) | +9 / -0.8%                     | (1,062)      | -27 / +2.6%                     | (1,010) | -77 / +7.6%
+GOI                    | 881     | 829     | +135 / +18.1%                  | 982          | -93 / -9.6%                     | 978     | -101 / -10.3%
+NCR (cost of risk)     | (107)   | (133)   | +3 / -2.8%                     | (160)        | +54 / -33.4%                    | (131)   | +24 / -18.2%
+Operating income       | 774     | 696     | +138 / +21.8%                  | 822          | -39 / -4.8%                     | 847     | -77 / -9.0%
+Net income before tax  | 780     | 700     | +139 / +21.8%                  | 831          | -43 / -5.3%                     | 851     | -75 / -8.8%
+Net income             | 593     | 526     | +105 / +21.6%                  | 632          | -33 / -5.3%                     | 647     | -57 / -8.7%
+Group net income       | 373     | 320     | +82 / +28.1%                   | 385          | -10 / -2.6%                     | 393     | -22 / -5.6%
+C/I ratio              | 55.2%   | 60.0%   | -4.8pt                         | 51.9%        | +3.2pt                          | 50.8%   | +4.4pt
+RONE                   | 14.4%   | 11.4%   | +3.0pt                         | 15.0%        | -0.6pt                          | 15.0%   | -0.6pt
+
+2. YEAR-ON-YEAR COMMENTARY (Q4-25 vs Q4-24, like-for-like)
+
+NBI: Net Banking Income increased by 127 MEur/+6.9% after restating for
+disposals and forex. Growth was broad-based across most Business Units, driven
+primarily by AYVENS. AYVENS contributed significantly with an increase of
+96 MEur/+13.3% LFL, thanks to stronger underlying margins (567 bps vs 541 bps
+in Q4-24) owing to synergies and efficiency efforts, and a positive impact of
+non-recurring items including the TDR settlement for EUR +40m. AFMO also
+showed a positive trend, increasing by 24 MEur/+7.1% LFL, due to fees
+(EUR +13m) and NIFT and others (EUR +13m). Consumer Finance added
+12 MEur/+5.6% LFL, mainly on NIM (EUR +7m). RNA Euro recorded an increase of
+12 MEur/-142.1% LFL, due to hybrid debt and liquidity cost and base effect in
+Q4-24 (EUR +6m) related to liquidity metric penalties on KB and BRD. BRD
+experienced a modest rise of 7 MEur/+3.5% LFL, driven by volume and structure
+effect on loans and spread on deposits, with NIM contributing EUR +9m.
+Conversely, KB saw a decrease of 25 MEur/-6.7% LFL, due to fees (EUR -21m)
+explained by exceptional Q4-24 (PSKB, exceptional deal and structure product).
+
+Opex: General expenses decreased by 9 MEur/-0.8% after restatement for
+disposals and forex. The reduction was broad-based across most Business Units,
+driven primarily by AFMO and KB. BRD experienced an increase of
+12 MEur/+11.4% LFL, primarily due to a tax on revenues (EUR +7m) and IT
+expenses (EUR +4m). AFMO saw a decrease of 10 MEur/-4.9% LFL, mainly in Ghana
+(EUR -3m). RNA Euro reported a decrease of 6 MEur/-56.0% LFL, with a base
+effect from CTA in Q4-24 (EUR -4m) and a reduction in GLBA costs (EUR -2m).
+AYVENS showed an increase of 6 MEur/+1.1% LFL, absorbing EUR +23m asset
+impairment and EUR +10m McKinsey fees, compensated by a release of provision
+(EUR -15m) and savings. KB recorded a decrease of 5 MEur/-3.0% LFL, due to a
+reduction in staff costs (EUR -7m) thanks to lower FTEs. Consumer Finance also
+decreased by 5 MEur/-5.0% LFL, mainly thanks to Germany (EUR -3m). MIBS Cross
+Functional Services contributed with a decrease of 1 MEur/<-200% LFL.
+
+NCR: The cost of risk decreased by 3 MEur/-2.8% after adjustments for
+disposals and forex. The reduction was broad-based across most Business Units,
+driven primarily by AFMO and AYVENS. Consumer Finance experienced an increase
+of 23 MEur/+70.9% LFL, mainly due to Hanseatic, which contributed 17 MEur,
+mostly in Factoring. AFMO saw a decrease of 8 MEur/-19.0% LFL. AYVENS
+contributed with a decrease of 6 MEur/-19.5% LFL. KB reported a decrease of
+7 MEur, driven by releases of inflation overlays and new sectorial overlays,
+with a percentage change of less than -200% LFL. BRD also reported a decrease
+of 5 MEur, with overlay reversal impacting retail and sensitive industries by
+9 MEur, showing a percentage change of less than -200% LFL.
+
+
+3. BUDGET COMMENTARY (Q4-25 actual vs Q4-25 budget, like-for-like)
+
+NBI: The net banking income for MIBS decreased by 66 MEur/-3.2% LFL. The
+decline was primarily driven by KB, which saw a reduction of 50 MEur/-12.4%
+LFL, attributed to a delay in deposit volumes and fees (EUR -9m) and high
+budget seasonality of PFKB fees in Q4 (EUR ~-6m). AFMO decreased by
+24 MEur/-6.1% LFL, mainly due to delays in loan production impacting NIM
+(EUR -15m) and lower loans in Senegal (EUR -5m), alongside a decrease in fees
+in Ivory Coast (EUR -5m). Consumer Finance contributed to the decrease with a
+reduction of 16 MEur/-6.4% LFL, affected by lower margins for BDK and lower
+fees (-11m/-22%) driven by CGI (EUR -5m) due to lower profit sharing on
+insurance and BDK (EUR -4m) explained by lower volume and lower insurance
+penetration rate. Conversely, AYVENS experienced an increase of
+13 MEur/+1.6% LFL, supported by the non-budgeted settlement of TDR and higher
+UCS result than budgeted (EUR +29m; positive impact of PD release on UK cars
+sold in Q4). BRD showed positive growth, increasing by 7 MEur/+3.8% LFL. RNA
+Euro also exceeded budget expectations, increasing by 3 MEur/>+200% LFL,
+thanks to lower hybrid debt.
+
+General Expenses: General expenses increased by 27 MEur/+2.6% after
+restatement for disposals and forex. Growth was broad-based across most
+Business Units, driven primarily by AYVENS and BRD. AYVENS was above budget
+due to IT impairment and McKinsey fees, experiencing an increase of
+28 MEur/+5.9% LFL. BRD was above budget primarily due to taxes, contributing
+an increase of 10 MEur/+8.6% LFL, with taxes accounting for EUR +8m. KB was
+above budget, with a notable contribution from the RTS McK contract (+1.6m),
+recording an increase of 5 MEur/+3.1% LFL. AFMO, Consumer Finance, and RNA
+Euro were below budget, impacted by a managerial buffer (-7m) and structure
+costs (+4m), with AFMO and Consumer Finance reporting decreases of
+7 MEur/-3.3% LFL and 6 MEur/-5.9% LFL, respectively. RNA showed a decrease of
+4 MEur/-99.9% LFL, whereas RNA Euro experienced an increase of
+4 MEur/>+200% LFL. RNA MLS Services de Mobilite et de Leasing reported a
+decrease of 2 MEur/-102.9% LFL.
+
+Cost of Risk: The cost of risk decreased by 54 MEur/-33.4% after adjustments
+for disposals and forex. The reduction was broad-based across most Business
+Units, driven primarily by KB and BRD. KB contributed a decrease of
+20 MEur/-133.0% LFL, while BRD showed a reduction of 14 MEur/-129.0% LFL.
+AFMO recorded a decrease of 8 MEur/-18.4% LFL, followed by Consumer Finance
+with a reduction of 7 MEur/-11.0% LFL. AYVENS also contributed to the overall
+decrease with a reduction of 5 MEur/-16.1% LFL.

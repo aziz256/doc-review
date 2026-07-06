@@ -8,18 +8,20 @@ unclear verdicts and exact supporting quotes.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import html
 import json
 import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
 import streamlit.components.v1 as components
 
-from doc_review.analysis import ChecklistReport, review_group
+from doc_review.analysis import ChecklistFinding, ChecklistReport, review_group
 from doc_review.ingestion import load_document
 from doc_review.llm import AVAILABLE_MODELS, DEFAULT_MODEL, get_llm
 
@@ -131,6 +133,124 @@ def save_user_templates(templates: dict[str, dict[str, list[str]]]) -> None:
     USER_TEMPLATES_FILE.write_text(
         json.dumps(templates, indent=2, ensure_ascii=False)
     )
+
+
+# ---------------------------------------------------------------------------
+# Run history — every review is persisted per document so runs made on
+# different days can be compared (which findings disappeared, which are new).
+# ---------------------------------------------------------------------------
+
+HISTORY_FILE = Path(__file__).parent / "review_history.json"
+MAX_RUNS_PER_DOC = 15
+
+
+def load_history() -> dict[str, list[dict]]:
+    try:
+        data = json.loads(HISTORY_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_run(
+    doc_name: str,
+    doc_text: str,
+    template: str,
+    model: str,
+    report: ChecklistReport,
+    groups: list[str],
+    duration_s: float,
+) -> None:
+    history = load_history()
+    runs = history.setdefault(doc_name, [])
+    runs.insert(
+        0,
+        {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "template": template,
+            "model": model,
+            "doc_hash": hashlib.sha1(doc_text.encode()).hexdigest()[:12],
+            "duration_s": round(duration_s, 1),
+            "groups": groups,
+            "findings": [f.model_dump() for f in report.findings],
+        },
+    )
+    history[doc_name] = runs[:MAX_RUNS_PER_DOC]
+    HISTORY_FILE.write_text(json.dumps(history, indent=1, ensure_ascii=False))
+
+
+def _migrate_finding(data: dict) -> dict:
+    """Upgrade a finding saved under the old comment+quotes shape.
+
+    Older history entries carry a single `comment` string and a flat
+    `quotes` list instead of structured `evidence` points.
+    """
+    if "evidence" in data:
+        return data
+    data = dict(data)
+    comment = data.pop("comment", "") or ""
+    quotes = data.pop("quotes", None) or [""]
+    data["evidence"] = [
+        {"note": comment, "quote": q or "not found"} for q in quotes
+    ]
+    return data
+
+
+def run_findings(run: dict) -> list[ChecklistFinding]:
+    return [ChecklistFinding(**_migrate_finding(f)) for f in run["findings"]]
+
+
+def run_label(run: dict) -> str:
+    ts = run["timestamp"].replace("T", " ")
+    return f"{ts} · {run.get('template', '?')} · {run.get('model', '?')}"
+
+
+_BAD = ("fail", "unclear")
+
+
+def _item_key(group: str, item: str) -> tuple[str, str]:
+    return (group, re.sub(r"\s+", " ", item).strip().casefold())
+
+
+def diff_runs(
+    cur_pairs: list[tuple[str, ChecklistFinding]],
+    base_pairs: list[tuple[str, ChecklistFinding]],
+) -> tuple[dict[int, str], dict[str, int], list[str]]:
+    """Compare the current run against a baseline run.
+
+    Findings are matched by (group, item text). Returns a change label per
+    current finding number (fixed / new / regressed / open), summary counts,
+    and the previously-failing items that are no longer in the checklist.
+    """
+    base_map: dict[tuple[str, str], ChecklistFinding] = {}
+    for group, finding in base_pairs:
+        base_map.setdefault(_item_key(group, finding.item), finding)
+
+    changes: dict[int, str] = {}
+    counts = {"fixed": 0, "new": 0, "regressed": 0, "open": 0}
+    for idx, (group, finding) in enumerate(cur_pairs, start=1):
+        base = base_map.pop(_item_key(group, finding.item), None)
+        bad_now = finding.status in _BAD
+        if base is None:
+            if bad_now:
+                changes[idx] = "new"
+                counts["new"] += 1
+        elif base.status in _BAD and not bad_now:
+            changes[idx] = "fixed"
+            counts["fixed"] += 1
+        elif base.status not in _BAD and bad_now:
+            changes[idx] = "regressed"
+            counts["regressed"] += 1
+        elif bad_now:
+            changes[idx] = "open"
+            counts["open"] += 1
+    removed = [
+        f"{group}: {finding.item}"
+        for (group, _), finding in (
+            (key, f) for key, f in base_map.items() if f.status in _BAD
+        )
+    ]
+    return changes, counts, removed
 
 
 def entries_to_groups(entries: list[tuple[str, str]]) -> dict[str, list[str]]:
@@ -283,20 +403,45 @@ section[data-testid="stSidebar"] h1 { font-size: 1.5rem !important; }
     font-family: 'Spectral', serif;
     font-size: 1.12rem; font-weight: 600; line-height: 1.35;
 }
+.cl-right {
+    margin-left: auto; display: flex; gap: 0.5rem; align-items: baseline;
+}
 .cl-conf {
-    margin-left: auto; white-space: nowrap;
+    white-space: nowrap;
     font-family: 'IBM Plex Mono', monospace;
     font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--muted);
 }
+.cl-delta {
+    white-space: nowrap;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.62rem; font-weight: 600;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 0.14rem 0.5rem; border-radius: 2px;
+    border: 1px solid;
+}
+.cl-diff-note {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem; color: var(--muted); margin-top: 0.6rem;
+}
 .cl-comment { margin: 0.5rem 0 0 0; font-size: 0.92rem; line-height: 1.55; }
 .cl-evidence {
-    margin-top: 0.7rem; padding: 0.55rem 0.9rem;
+    margin-top: 0.45rem; padding: 0.55rem 0.9rem;
     border-left: 3px solid var(--hairline);
     background: rgba(0,0,0,0.025);
     font-family: 'Spectral', serif;
     font-style: italic; font-size: 0.95rem; line-height: 1.5;
     color: #43402F;
+}
+.cl-point + .cl-point {
+    margin-top: 0.85rem; padding-top: 0.75rem;
+    border-top: 1px dashed var(--hairline);
+}
+.cl-point-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.62rem; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--muted);
 }
 .cl-empty {
     background: var(--card); border: 1px dashed var(--hairline);
@@ -370,13 +515,21 @@ div[data-testid="stPopoverBody"] .stButton button[kind="primary"] {
 /* Toolbar delete button should not inherit the locate-button pull-up */
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stPopover"])
   div.stButton:has(button[kind="secondary"]) { margin-top: 0; }
+
+/* Pin the document viewer column in place so it stays visible while the
+   findings column (its sibling) scrolls independently. */
+div[data-testid="stHorizontalBlock"]:has(iframe) { align-items: flex-start; }
+div[data-testid="stColumn"]:has(iframe) {
+    position: sticky;
+    top: 1rem;
+    align-self: flex-start;
+}
 </style>
 """
 
 
 def init_state() -> None:
     st.session_state.setdefault("documents", {})  # name -> ReviewDocument
-    st.session_state.setdefault("reports", {})    # name -> ChecklistReport
     st.session_state.setdefault("locate", None)   # {"doc": name, "idx": n}
 
 
@@ -437,7 +590,6 @@ def sidebar() -> None:
                 )
                 if cols[1].button("✕", key=f"rm-{name}", help="Remove"):
                     del st.session_state["documents"][name]
-                    st.session_state["reports"].pop(name, None)
                     st.rerun()
 
 
@@ -524,30 +676,39 @@ def find_quote_spans(text: str, quotes: list[str]) -> list[tuple[int, int]]:
 def viewer_html(text: str, located, active_idx: int | None) -> str:
     """Render the document with evidence highlights as a standalone HTML page.
 
-    `located` is a list of (finding_number, status, spans). The active
-    finding's first span gets an anchor the page auto-scrolls to.
+    `located` is a list of (finding_number, status, spans). Every span
+    belonging to the active finding gets its own anchor (active-0, active-1,
+    …) so prev/next controls can step through all of its located passages,
+    not just the first.
     """
-    entries = []
+    active_entries: list[tuple[int, int, int, str]] = []
+    other_entries: list[tuple[int, int, int, str]] = []
     for num, status, spans in located:
+        bucket = active_entries if num == active_idx else other_entries
         for start, end in spans:
-            entries.append((start, end, num, status))
-    entries.sort()
+            bucket.append((start, end, num, status))
+
+    # Findings often quote the same passages, so overlaps are resolved by
+    # priority: the finding being located keeps every one of its spans, and
+    # the rest fill in around them first-come.
     flat: list[tuple[int, int, int, str]] = []
-    for entry in entries:
-        if not flat or entry[0] >= flat[-1][1]:
+    for entry in sorted(active_entries) + sorted(other_entries):
+        start, end = entry[0], entry[1]
+        if not any(start < e and end > s for s, e, _, _ in flat):
             flat.append(entry)
+    flat.sort()
 
     pieces: list[str] = []
     pos = 0
-    anchored = False
+    active_total = 0
     for start, end, num, status in flat:
         v = VERDICTS[status]
         pieces.append(html.escape(text[pos:start]))
         is_active = num == active_idx
         anchor = ""
-        if is_active and not anchored:
-            anchor = ' id="active"'
-            anchored = True
+        if is_active:
+            anchor = f' id="active-{active_total}"'
+            active_total += 1
         cls = ' class="active"' if is_active else ""
         pieces.append(
             f'<mark{anchor}{cls} style="background:{v["tint"]};" '
@@ -558,11 +719,21 @@ def viewer_html(text: str, located, active_idx: int | None) -> str:
         pos = end
     pieces.append(html.escape(text[pos:]))
 
-    head = (
-        f"Locating finding {active_idx:02d}"
-        if active_idx is not None
-        else f"{len(flat)} evidence passage(s) highlighted"
-    )
+    if active_idx is not None:
+        head_label = f"Locating finding {active_idx:02d}"
+        nav_html = (
+            '<span class="nav">'
+            '<button id="prevBtn" onclick="gotoPassage(-1)">‹</button>'
+            '<span id="passageLabel"></span>'
+            '<button id="nextBtn" onclick="gotoPassage(1)">›</button>'
+            "</span>"
+            if active_total > 1
+            else ""
+        )
+    else:
+        head_label = f"{len(flat)} evidence passage(s) highlighted"
+        nav_html = ""
+
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap');
@@ -573,7 +744,17 @@ body {{ margin: 0; background: #FDFCF8; }}
   font-family: 'IBM Plex Mono', monospace; font-size: 0.66rem;
   font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase;
   color: #6E6A5E;
+  display: flex; align-items: center; justify-content: space-between;
 }}
+.nav {{ display: flex; align-items: center; gap: 0.3rem; }}
+.nav button {{
+  font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem;
+  letter-spacing: normal; text-transform: none; cursor: pointer;
+  background: transparent; border: 1px solid #D9D2C0; border-radius: 2px;
+  color: #6E6A5E; padding: 0.05rem 0.55rem; line-height: 1.4;
+}}
+.nav button:hover {{ border-color: #23281F; color: #23281F; }}
+#passageLabel {{ font-size: 0.66rem; letter-spacing: 0.08em; min-width: 3.2em; text-align: center; }}
 .doc {{
   font-family: 'IBM Plex Mono', monospace; font-size: 0.74rem;
   line-height: 1.65; white-space: pre-wrap; word-break: break-word;
@@ -593,11 +774,26 @@ mark.active {{
 }}
 </style></head>
 <body>
-<div class="head">{html.escape(head)}</div>
+<div class="head"><span>{html.escape(head_label)}</span>{nav_html}</div>
 <div class="doc">{"".join(pieces)}</div>
 <script>
-  var el = document.getElementById("active");
-  if (el) el.scrollIntoView({{block: "center"}});
+  var total = {active_total};
+  var cur = 0;
+  function updateLabel() {{
+    var el = document.getElementById("passageLabel");
+    if (el) el.textContent = total ? (cur + 1) + " / " + total : "";
+  }}
+  function gotoPassage(delta) {{
+    if (!total) return;
+    cur = (cur + delta + total) % total;
+    var el = document.getElementById("active-" + cur);
+    if (el) el.scrollIntoView({{block: "center"}});
+    updateLabel();
+  }}
+  if (total) {{
+    document.getElementById("active-0").scrollIntoView({{block: "center"}});
+    updateLabel();
+  }}
 </script>
 </body></html>"""
 
@@ -614,9 +810,12 @@ def report_markdown(doc_name: str, report: ChecklistReport, groups: list[str]) -
             current_group = group
         conf = getattr(f, "confidence", None)
         conf_note = f" (confidence: {conf})" if conf else ""
-        lines += [f"### {i}. [{f.status.upper()}]{conf_note} {f.item}", "", f.comment, ""]
-        for q in f.quotes:
-            lines += [f"> {q}", ""]
+        lines += [f"### {i}. [{f.status.upper()}]{conf_note} {f.item}", ""]
+        if f.evidence:
+            for e in f.evidence:
+                lines += [f"- {e.note}", f"  > {e.quote}", ""]
+        else:
+            lines += ["_No details provided._", ""]
     return "\n".join(lines)
 
 
@@ -661,15 +860,41 @@ def render_score(report: ChecklistReport, groups: list[str]) -> None:
     )
 
 
-def render_finding(index: int, finding) -> None:
+DELTA_STYLES = {
+    "fixed": ("✓ fixed", "#2F6B4F", "#E4EEE7"),
+    "new": ("● new", "#8C2F39", "#F3E3E4"),
+    "regressed": ("▲ regressed", "#8C2F39", "#F3E3E4"),
+    "open": ("↻ still open", "#A8730E", "#F4EBD9"),
+}
+
+
+def render_finding(index: int, finding, change: str | None = None) -> None:
     v = VERDICTS[finding.status]
-    quotes = [q.strip() for q in finding.quotes if q.strip()]
-    evidence_html = (
-        "".join(
-            f'<div class="cl-evidence">“{html.escape(q)}”</div>' for q in quotes
+    points = finding.evidence
+    multi = len(points) > 1
+    point_blocks = []
+    for n, e in enumerate(points, start=1):
+        quote = e.quote.strip()
+        has_quote = quote and quote.lower() != "not found"
+        label_html = (
+            f'<div class="cl-point-label">Point {n} of {len(points)}</div>'
+            if multi
+            else ""
         )
-        if quotes
-        else '<div class="cl-evidence">No supporting text found in the document.</div>'
+        quote_html = (
+            f'<div class="cl-evidence">“{html.escape(quote)}”</div>'
+            if has_quote
+            else '<div class="cl-evidence">No supporting text found in the document.</div>'
+        )
+        point_blocks.append(
+            f'<div class="cl-point">{label_html}'
+            f'<p class="cl-comment">{html.escape(e.note)}</p>'
+            f"{quote_html}</div>"
+        )
+    evidence_html = (
+        "".join(point_blocks)
+        if point_blocks
+        else '<p class="cl-comment">No details provided.</p>'
     )
     confidence = getattr(finding, "confidence", None)
     conf_html = (
@@ -677,6 +902,14 @@ def render_finding(index: int, finding) -> None:
         if confidence
         else ""
     )
+    delta_html = ""
+    if change in DELTA_STYLES:
+        label, color, tint = DELTA_STYLES[change]
+        delta_html = (
+            f'<span class="cl-delta" '
+            f'style="color:{color};background:{tint};border-color:{color}">'
+            f"{label}</span>"
+        )
     st.markdown(
         f"""
         <div class="cl-card" style="border-left-color:{v["color"]}">
@@ -686,9 +919,8 @@ def render_finding(index: int, finding) -> None:
             </span>
             <span class="cl-num">{index:02d}</span>
             <span class="cl-item">{html.escape(finding.item)}</span>
-            {conf_html}
+            <span class="cl-right">{delta_html}{conf_html}</span>
           </div>
-          <p class="cl-comment">{html.escape(finding.comment)}</p>
           {evidence_html}
         </div>
         """,
@@ -756,7 +988,16 @@ def main() -> None:
         "decline with a positive LFL variance is not a contradiction.",
     )
 
-    run_col, save_col, del_col = st.columns([3, 3, 4])
+    run_col, save_col, del_col, cmp_col = st.columns(
+        [2.8, 2.6, 2.6, 2.0], vertical_alignment="center"
+    )
+    compare_on = cmp_col.toggle(
+        "Compare runs",
+        key="compare-runs",
+        value=True,
+        help="Compare the results against a previous run of this document. "
+        "Turn off for a plain checklist review.",
+    )
     run_clicked = run_col.button(
         "Run checklist review", type="primary", key="check-run"
     )
@@ -859,20 +1100,90 @@ def main() -> None:
                     if g in results:
                         findings.extend(results[g].findings)
                         groups.extend([g] * len(results[g].findings))
-                st.session_state["reports"][name] = {
-                    "report": ChecklistReport(findings=findings),
-                    "groups": groups,
-                }
+                save_run(
+                    doc_name=name,
+                    doc_text=doc.text,
+                    template=template,
+                    model=st.session_state.get("model", DEFAULT_MODEL),
+                    report=ChecklistReport(findings=findings),
+                    groups=groups,
+                    duration_s=elapsed,
+                )
+                # Point the run picker at the run that just finished.
+                st.session_state.pop(f"run-sel-{name}", None)
+                st.session_state.pop(f"base-sel-{name}", None)
 
-    stored = st.session_state["reports"].get(name)
-    if not stored:
+    runs = load_history().get(name, [])
+    if not runs:
         return
-    report, groups = stored["report"], stored["groups"]
+
+    # Run picker + comparison baseline (defaults: latest run vs the previous)
+    if compare_on and len(runs) > 1:
+        pick_col, base_col = st.columns(2)
+        labels = {i: run_label(r) for i, r in enumerate(runs)}
+        sel = pick_col.selectbox(
+            "Run",
+            list(labels),
+            format_func=lambda i: labels[i] + ("  (latest)" if i == 0 else ""),
+            key=f"run-sel-{name}",
+        )
+        base_options = [i for i in labels if i != sel]
+        default_base = next((i for i in base_options if i > sel), None)
+        base = base_col.selectbox(
+            "Compare with",
+            [None] + base_options,
+            index=1 + base_options.index(default_base)
+            if default_base is not None
+            else 0,
+            format_func=lambda i: "— no comparison —" if i is None else labels[i],
+            key=f"base-sel-{name}",
+        )
+    else:
+        sel, base = 0, None
+
+    current_run = runs[sel]
+    report = ChecklistReport(findings=run_findings(current_run))
+    groups = current_run["groups"]
+
+    changes: dict[int, str] = {}
+    if base is not None:
+        base_run = runs[base]
+        cur_pairs = list(zip(groups, report.findings))
+        base_pairs = list(zip(base_run["groups"], run_findings(base_run)))
+        changes, counts, removed = diff_runs(cur_pairs, base_pairs)
+        summary = " · ".join(
+            f'<span class="cl-count" style="color:{DELTA_STYLES[k][1]}">'
+            f"{DELTA_STYLES[k][0]} — {n}</span>"
+            for k, n in counts.items()
+            if n
+        ) or '<span class="cl-count">no changes in failing items</span>'
+        notes = []
+        if current_run.get("doc_hash") != base_run.get("doc_hash"):
+            notes.append("document content changed between these runs")
+        if removed:
+            notes.append(
+                f"{len(removed)} previously-failing item(s) no longer in the "
+                "checklist: " + "; ".join(removed[:3])
+                + ("…" if len(removed) > 3 else "")
+            )
+        notes_html = "".join(
+            f'<div class="cl-diff-note">⚠ {html.escape(n)}</div>' for n in notes
+        )
+        st.markdown(
+            f"""
+            <div class="cl-scorebox">
+              <div class="cl-kicker">Changes vs {html.escape(base_run["timestamp"].replace("T", " "))}</div>
+              <div class="cl-counts">{summary}</div>
+              {notes_html}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     render_score(report, groups)
 
     group_names = list(dict.fromkeys(groups))
-    fcol1, fcol2 = st.columns([1, 2])
+    fcol1, fcol2, fcol3 = st.columns([1, 1.5, 1.5])
     show = fcol1.pills(
         "Verdict",
         ["All"] + [v["label"] for v in VERDICTS.values()],
@@ -889,15 +1200,28 @@ def main() -> None:
             key="check-group-filter",
             label_visibility="collapsed",
         )
+    show_change = None
+    if base is not None and changes:
+        present = [k for k in DELTA_STYLES if k in changes.values()]
+        label_to_key = {DELTA_STYLES[k][0]: k for k in present}
+        picked = fcol3.pills(
+            "Change",
+            ["All changes"] + list(label_to_key),
+            default="All changes",
+            key="check-change-filter",
+            label_visibility="collapsed",
+        )
+        show_change = label_to_key.get(picked)
 
     located = [
-        (i, f.status, find_quote_spans(docs[name].text, f.quotes))
+        (i, f.status, find_quote_spans(docs[name].text, [e.quote for e in f.evidence]))
         for i, f in enumerate(report.findings, start=1)
     ]
 
     col_findings, col_doc = st.columns([11, 10], gap="medium")
 
     with col_findings:
+        n_rendered = 0
         for group in group_names:
             if show_group not in (None, "All groups") and group != show_group:
                 continue
@@ -906,9 +1230,11 @@ def main() -> None:
                 for i, (f, g) in enumerate(zip(report.findings, groups), start=1)
                 if g == group
                 and (show in (None, "All") or VERDICTS[f.status]["label"] == show)
+                and (show_change is None or changes.get(i) == show_change)
             ]
             if not members:
                 continue
+            n_rendered += len(members)
             group_all = [f for f, g in zip(report.findings, groups) if g == group]
             counts_html = " · ".join(
                 f'<span style="color:{v["color"]}">{v["mark"]}'
@@ -921,7 +1247,7 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
             for i, finding in members:
-                render_finding(i, finding)
+                render_finding(i, finding, changes.get(i))
                 spans = located[i - 1][2]
                 if st.button(
                     "⌖ Locate in document",
@@ -932,6 +1258,9 @@ def main() -> None:
                     else "Quote could not be matched to the document text",
                 ):
                     st.session_state["locate"] = {"doc": name, "idx": i}
+
+        if not n_rendered:
+            st.caption("No findings match the current filters.")
 
         st.download_button(
             "Download report (Markdown)",

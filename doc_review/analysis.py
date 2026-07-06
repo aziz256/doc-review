@@ -18,6 +18,25 @@ from .ingestion import ReviewDocument
 from .llm import SYSTEM_PROMPT
 
 
+class EvidencePoint(BaseModel):
+    note: str = Field(
+        description="One specific point in one or two sentences: for a "
+        "fail/unclear, one distinct problem (its own computation or "
+        "reasoning if relevant); for a pass, one specific reason the "
+        "requirement is satisfied. Never bundle multiple distinct problems "
+        "into a single note with (1)/(2) numbering — give each its own "
+        "EvidencePoint instead."
+    )
+    quote: str = Field(
+        description="The verbatim excerpt that supports this specific "
+        "point, copied character-for-character from the document text — "
+        "same digits, punctuation, spacing, and casing. Never paraphrase, "
+        "never add page/section prefixes, never include your own "
+        "calculations. Under 250 characters. Use 'not found' only when no "
+        "relevant document text exists for this point."
+    )
+
+
 class ChecklistFinding(BaseModel):
     item: str = Field(description="The checklist item, restated")
     status: Literal["pass", "fail", "unclear"]
@@ -25,21 +44,13 @@ class ChecklistFinding(BaseModel):
         description="How confident you are in this verdict. Report doubtful "
         "findings with low confidence rather than omitting them."
     )
-    comment: str = Field(
-        description="Brief analyst commentary explaining the verdict, "
-        "including any computations or reasoning"
-    )
-    quotes: list[str] = Field(
+    evidence: list[EvidencePoint] = Field(
         default_factory=list,
-        description="Verbatim excerpts from the document supporting the "
-        "verdict, copied character-for-character from the document text — "
-        "same digits, punctuation, spacing, and casing. Never paraphrase, "
-        "never add page/section prefixes, never include your own "
-        "calculations or commentary. 1-4 short excerpts, each under 250 "
-        "characters. Required for every verdict: for pass, quote the text "
-        "that satisfies the requirement; for fail, the offending text; for "
-        "unclear, the ambiguous text. Empty list only when the document "
-        "contains no relevant text at all.",
+        description="One entry per distinct point. A pass usually needs "
+        "just one entry; a fail or unclear verdict with several separate "
+        "problems needs one entry per problem — split them out rather than "
+        "writing one paragraph that lists multiple issues. Empty list only "
+        "when the document contains no relevant text at all.",
     )
 
 
@@ -97,14 +108,15 @@ def review_group(
         "doubt through the confidence field (high / medium / low) instead "
         "of dropping a finding. It is better to surface a doubtful issue "
         "with low confidence than to silently pass it.\n\n"
-        "Return exactly one finding per checklist item, in the same order — "
-        "if an item has several problems, cover them all within that single "
-        "finding's comment and quotes. Put your reasoning and calculations "
-        "in the comment; the quotes field must contain only verbatim "
-        "excerpts copied character-for-character from the document. Every "
-        "finding needs quotes, passes included — for a pass, quote the text "
-        "that satisfies the requirement. Leave quotes empty only when the "
-        "document contains no relevant text at all.\n\n"
+        "Return exactly one finding per checklist item, in the same order. "
+        "If an item has several distinct problems, give each its own entry "
+        "in that finding's evidence list instead of merging them into one "
+        "sentence with (1)/(2) numbering — structure, don't narrate. Each "
+        "evidence entry pairs a one-sentence note with the verbatim quote "
+        "that supports it. Every finding needs evidence, passes included — "
+        "for a pass, quote the text that satisfies the requirement. Leave "
+        "evidence empty only when the document contains no relevant text "
+        "at all.\n\n"
         f"Checklist — {group}:\n{numbered}"
     )
     messages = [
