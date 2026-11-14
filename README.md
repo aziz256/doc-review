@@ -12,6 +12,7 @@ Upload contracts, financial reports, or memos and run automated review passes ov
 | 🔍 **AutoCheck** | Consistency verification — numbers that don't add up, conflicting dates, contradictory statements, within one document or across several |
 | ⚖️ **Compare** | Clause-by-clause comparison of two documents with materiality ratings |
 | 💬 **Chat** | Citation-backed Q&A over all uploaded documents (`[doc.pdf §3]`-style citations, retrieved sources shown per answer) |
+| 🧮 **Matrix** | Hebbia/Model ML-style grid: documents × questions, every cell typed, quoted and verified against the source; dependent columns (`{{Column}}`), live filling, incremental cache, Batch API mode, and "ask the matrix" |
 
 ## How it works
 
@@ -27,6 +28,8 @@ doc_review/
   ingestion.py          # PDF/DOCX/TXT parsing and chunking
   analysis.py           # structured-output review pipelines
   chat.py               # BM25 retrieval + citation-backed chat
+  matrix/               # Matrix engine (Anthropic SDK, async, cached)
+docs/MATRIX_ARCHITECTURE.md  # how Hebbia / Model ML do it + scaling design
 sample_docs/            # a demo contract (with planted red flags and
                         # inconsistencies — try AutoCheck on it)
 ```
@@ -40,6 +43,10 @@ streamlit run app.py
 ```
 
 Then upload `sample_docs/sample_services_agreement.txt` and hit **Process documents** — it contains deliberately one-sided terms and internal inconsistencies (mismatched term lengths, fees that don't total) so every tab has something to find.
+
+## Matrix engine
+
+See [`docs/MATRIX_ARCHITECTURE.md`](docs/MATRIX_ARCHITECTURE.md). Short version: missing cells are grouped per document (several questions per call), the document is sent as a prompt-cached prefix, and calls run concurrently behind a rate limiter. Results land in a content-addressed SQLite cache (`~/.cache/doc_review/matrix.sqlite`, override with `MATRIX_CACHE_PATH`), so adding a column or document computes only the new cells. Run the offline tests with `pytest tests`.
 
 ## Notes
 
