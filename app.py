@@ -13,6 +13,7 @@ Streamlit UI + LangChain + Claude. Features:
 
 from __future__ import annotations
 
+import html
 import os
 
 import pandas as pd
@@ -37,6 +38,7 @@ from doc_review.matrix import (
     MatrixEngine,
 )
 from doc_review.matrix.agent import ask_matrix
+from doc_review.matrix.ui import PAGE_CSS, grid_height, header_html, render_grid
 
 st.set_page_config(page_title="AI Document Review", page_icon="📑", layout="wide")
 
@@ -403,80 +405,92 @@ def matrix_engine() -> MatrixEngine:
     )
 
 
-def matrix_grid(docs: list[str], columns: list[Column], cells: dict) -> pd.DataFrame:
-    data = {c.name: [cells[(d, c.id)].display() if (d, c.id) in cells else "…" for d in docs]
-            for c in columns}
-    return pd.DataFrame(data, index=pd.Index(docs, name="Document"))
-
-
 def tab_matrix() -> None:
-    docs = require_docs()
-    st.markdown(
-        "Ask every question of every document at once. Each **row** is a document, each "
-        "**column** a question; every cell carries its supporting quote, checked against "
-        "the source. Reference another column with `{{Column name}}` to build on its answer."
-    )
+    docs = st.session_state["documents"]
+    stored = st.session_state["matrix_result"]
+    result = stored[2] if stored else None
 
-    top = st.columns([3, 1])
-    template = top[0].selectbox("Start from a template", ["—"] + list(TEMPLATES))
-    if top[1].button("Load template", disabled=template == "—", use_container_width=True):
-        st.session_state["matrix_columns_df"] = columns_to_df(TEMPLATES[template])
-        st.rerun()
-
-    edited = st.data_editor(
-        st.session_state["matrix_columns_df"],
-        num_rows="dynamic",
-        use_container_width=True,
-        key="matrix_columns_editor",
-        column_config={
-            "Name": st.column_config.TextColumn(required=True, width="small"),
-            "Question": st.column_config.TextColumn(required=True, width="large"),
-            "Type": st.column_config.SelectboxColumn(options=list(COLUMN_TYPES), default="text"),
-            "Options": st.column_config.TextColumn(help="Comma-separated, for enum columns"),
-        },
-    )
-    columns = df_to_columns(edited)
-
-    with st.expander("Engine settings"):
+    edited_df = st.session_state["matrix_columns_df"]
+    with st.expander("⚙  Columns & engine settings", expanded=result is None):
+        top = st.columns([3, 1])
+        template = top[0].selectbox("Template", ["—"] + list(TEMPLATES),
+                                    label_visibility="collapsed")
+        if top[1].button("Load template", disabled=template == "—", use_container_width=True):
+            st.session_state["matrix_columns_df"] = columns_to_df(TEMPLATES[template])
+            st.rerun()
+        edited_df = st.data_editor(
+            st.session_state["matrix_columns_df"],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="matrix_columns_editor",
+            column_config={
+                "Name": st.column_config.TextColumn(required=True, width="small"),
+                "Question": st.column_config.TextColumn(
+                    required=True, width="large",
+                    help="Reference another column with {{Column name}}"),
+                "Type": st.column_config.SelectboxColumn(options=list(COLUMN_TYPES),
+                                                         default="text"),
+                "Options": st.column_config.TextColumn(help="Comma-separated, for enum columns"),
+            },
+        )
         c = st.columns(4)
         c[0].selectbox("Model", MATRIX_MODELS, key="matrix_model")
         c[1].selectbox("Effort", ["low", "medium", "high"], key="matrix_effort",
                        help="low suits plain extraction; raise it for judgement columns.")
-        c[2].slider("Columns per call", 1, 12, 6, key="matrix_cpc",
-                    help="Questions answered per request. Higher = fewer calls.")
+        c[2].slider("Columns per call", 1, 12, 6, key="matrix_cpc")
         c[3].slider("Parallel requests", 1, 64, 16, key="matrix_conc")
-
-    if not docs or not columns:
-        if docs:
-            st.info("Add at least one column.")
-        return
-
+    columns = df_to_columns(edited_df)
     doc_names = list(docs)
     n_cells = len(doc_names) * len(columns)
-    b = st.columns(3)
-    run = b[0].button(f"▶ Run matrix ({n_cells} cells)", type="primary", use_container_width=True)
-    submit_batch = b[1].button("Submit as batch (−50% cost)", use_container_width=True,
+
+    model = st.session_state.get("matrix_model", MATRIX_MODELS[0])
+    stats = [("documents", str(len(doc_names))), ("columns", str(len(columns)))]
+    if result:
+        u = result.usage
+        stats += [("cached", str(u.cells_cached)), ("calls", str(u.calls)),
+                  ("est.", f"${u.cost(model):.3f}")]
+        if u.cells_failed:
+            stats.append(("failed", str(u.cells_failed)))
+    st.markdown(header_html(
+        "Matrix", "Every question asked of every document. Click a cell for its sources.",
+        stats), unsafe_allow_html=True)
+
+    if not docs:
+        st.info("Upload and process documents in the sidebar to build a matrix.")
+        return
+    if not columns:
+        st.info("Add at least one column under **Columns & engine settings**.")
+        return
+
+    b = st.columns([1.3, 1.3, 1, 3])
+    run = b[0].button(f"▶  Run {n_cells} cells", type="primary", use_container_width=True)
+    submit_batch = b[1].button("Submit as batch · −50%", use_container_width=True,
                                help="Asynchronous; usually done within an hour.")
     check_batch = b[2].button("Check batch", use_container_width=True,
                               disabled=not st.session_state["matrix_batch_id"])
 
+    grid_slot = st.empty()
+    cells = dict(result.cells) if result else {}
+
+    def draw(running: bool = False) -> None:
+        with grid_slot.container():
+            st.iframe(render_grid(doc_names, columns, cells, running=running),
+                      height=grid_height(len(doc_names)))
+
     try:
         if run:
-            grid = st.empty()
-            progress = st.progress(0.0, text="Starting…")
-            live: dict = {}
+            cells = {}
+            draw(running=True)
+            step = max(1, n_cells // 25)
 
             def on_cell(cell) -> None:
-                live[(cell.doc_name, cell.column_id)] = cell
-                done = len(live)
-                progress.progress(done / n_cells, text=f"{done}/{n_cells} cells")
-                if done % max(1, n_cells // 40) == 0 or done == n_cells:
-                    grid.dataframe(matrix_grid(doc_names, columns, live), use_container_width=True)
+                cells[(cell.doc_name, cell.column_id)] = cell
+                if len(cells) % step == 0 and len(cells) < n_cells:
+                    draw(running=True)
 
             result = matrix_engine().run([docs[n] for n in doc_names], columns, on_cell=on_cell)
-            progress.empty()
-            grid.empty()
             st.session_state["matrix_result"] = (doc_names, columns, result)
+            st.rerun()
 
         if submit_batch:
             batch_id = matrix_engine().submit_batch([docs[n] for n in doc_names], columns)
@@ -484,7 +498,7 @@ def tab_matrix() -> None:
                 st.session_state["matrix_batch_id"] = batch_id
                 st.success(f"Submitted batch `{batch_id}`. Use **Check batch** later.")
             else:
-                st.info("Every cell is already cached. Press **Run matrix** to view it.")
+                st.info("Every cell is already cached. Press **Run** to view it.")
 
         if check_batch:
             engine = matrix_engine()
@@ -497,59 +511,32 @@ def tab_matrix() -> None:
                 st.session_state["matrix_batch_id"] = None
                 result = engine.run([docs[n] for n in doc_names], columns)
                 st.session_state["matrix_result"] = (doc_names, columns, result)
-                st.success(f"Batch finished: {written} cells stored. Dependent columns, if "
-                           "any, were computed live now that their inputs exist.")
+                st.rerun()
     except Exception as e:  # surface API/key errors in the UI
         st.error(f"Matrix run failed: {e}")
+
+    draw(running=False)
+
+    if not result:
         return
 
-    stored = st.session_state["matrix_result"]
-    if not stored:
-        return
-    doc_names, columns, result = stored
-    u = result.usage
-    model = st.session_state.get("matrix_model", MATRIX_MODELS[0])
-    m = st.columns(5)
-    m[0].metric("Cells computed", u.cells_live)
-    m[1].metric("From cache", u.cells_cached)
-    m[2].metric("Failed", u.cells_failed)
-    m[3].metric("API calls", u.calls)
-    m[4].metric("Est. cost", f"${u.cost(model):.3f}",
-                help=f"{u.cache_read_tokens:,} input tokens read from prompt cache")
-
-    st.dataframe(matrix_grid(doc_names, columns, result.cells), use_container_width=True)
-    st.caption("— = not stated in the document · ⚠︎ = quote could not be found in the source")
-
+    names = {c.id: c.name for c in columns}
     export = pd.DataFrame(
-        [{"document": d, "column": c.name, "status": cell.status, "value": cell.value,
+        [{"document": d, "column": names[cid], "status": cell.status, "value": cell.value,
           "normalized": cell.normalized, "quote": " | ".join(cell.quotes),
           "verified": cell.verified, "reasoning": cell.reasoning}
-         for (d, cid), cell in result.cells.items()
-         for c in columns if c.id == cid]
+         for (d, cid), cell in result.cells.items() if cid in names]
     )
-    st.download_button("Download CSV", export.to_csv(index=False), "matrix.csv", "text/csv")
+    st.download_button("⤓ Full export with sources (CSV)", export.to_csv(index=False),
+                       "matrix_full.csv", "text/csv")
 
-    with st.expander("🔎 Inspect a cell"):
-        i = st.columns(2)
-        d = i[0].selectbox("Document", doc_names, key="mx_doc")
-        col = i[1].selectbox("Column", columns, format_func=lambda c: c.name, key="mx_col")
-        cell = result.cells.get((d, col.id))
-        if cell:
-            st.markdown(f"**Answer:** {cell.value or '_not stated_'}  ·  source: {cell.source}")
-            if cell.error:
-                st.error(cell.error)
-            if cell.reasoning:
-                st.caption(cell.reasoning)
-            for q in cell.quotes:
-                st.markdown(f"> {q}")
-            if cell.status == "found":
-                st.markdown("✅ quotes verified in source" if cell.verified
-                            else "⚠️ quote not found verbatim in the source; check manually")
-
-    st.subheader("Ask the matrix")
-    q = st.text_input("Question across all rows",
-                      placeholder="Which contracts have uncapped liability and auto-renew?")
-    if st.button("Ask", disabled=not q):
+    st.markdown("#### Ask the matrix")
+    with st.form("ask_matrix", border=False):
+        f = st.columns([6, 1])
+        q = f[0].text_input("Question", label_visibility="collapsed",
+                            placeholder="Which contracts have uncapped liability and auto-renew?")
+        asked = f[1].form_submit_button("Ask", use_container_width=True, type="primary")
+    if asked and q:
         with st.spinner("Reading the matrix…"):
             try:
                 answer, used = ask_matrix(q, columns, result.cells, doc_names, model,
@@ -557,9 +544,14 @@ def tab_matrix() -> None:
             except Exception as e:
                 st.error(f"Failed: {e}")
             else:
-                names = {c.id: c.name for c in columns}
-                st.caption("Columns read: " + ", ".join(names[c] for c in used))
-                st.markdown(answer)
+                st.session_state["matrix_answer"] = (q, answer, [names.get(c, c) for c in used])
+    if st.session_state.get("matrix_answer"):
+        q0, answer, used = st.session_state["matrix_answer"]
+        st.markdown(
+            f'<div class="mx-answer"><div class="mx-answer-meta">“{html.escape(q0)}” · '
+            f'read {len(used)} column(s): {html.escape(", ".join(used))}</div></div>',
+            unsafe_allow_html=True)
+        st.markdown(answer)
 
 
 # ---------------------------------------------------------------------------
@@ -568,6 +560,7 @@ def tab_matrix() -> None:
 
 def main() -> None:
     init_state()
+    st.markdown(PAGE_CSS, unsafe_allow_html=True)
     sidebar()
 
     st.title("Document Review")

@@ -1,4 +1,4 @@
-streamlit>=1.40
+streamlit>=1.67
 langchain>=0.3
 langchain-anthropic>=0.3
 langchain-community>=0.3
